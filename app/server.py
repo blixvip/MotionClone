@@ -205,7 +205,7 @@ def duplicate(id:str):
         if not (source/'plan.json').exists() and original['brief']['mode'] not in ('faithful','hyperframes'):raise HTTPException(409,'This reference has no saved motion yet. Retry its analysis first.')
         if not (source/'source.mp4').exists():raise HTTPException(409,'Import the reference first.')
         new_id=uuid.uuid4().hex[:12];folder=DATA/new_id;folder.mkdir()
-        for name in ['source.mp4','media.json','temporal.json','plan.json','brief.json','logo.png','thumbnail.jpg']:
+        for name in ['source.mp4','media.json','temporal.json','plan.json','brief.json','logo.png','thumbnail.jpg','analysis-report.json']:
             if (source/name).exists():shutil.copy2(source/name,folder/name)
         for path in source.glob('reference-*.jpg'):shutil.copy2(path,folder/path.name)
         if original['brief']['mode']=='hyperframes' and (source/'rebuild').exists():
@@ -330,7 +330,7 @@ def pipeline(id, render_only=False):
                 meta,_=prepare(folder/'input.bin',folder,cancel,progress,rebuild=True)
             else:meta=json.loads((folder/'media.json').read_text(encoding='utf-8'))
             job['media']=meta
-            if not (folder/'rebuild/index.html').exists() or ((folder/'rebuild/project.json').exists() and not (folder/'analysis-report.json').exists()):
+            if not (folder/'rebuild/index.html').exists() or (not job.get('copied_from') and (folder/'rebuild/project.json').exists() and not (folder/'analysis-report.json').exists()):
                 job['checkpoint']='analysis';persist(job)
                 sheets=sorted(folder.glob('reference-*.jpg'))
                 if not (folder/'temporal.json').exists():sheets=reference_frames(folder,cancel,progress,budget=384 if brief.sampling=='detailed' else 192)
