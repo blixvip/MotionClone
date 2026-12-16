@@ -143,7 +143,9 @@ def render(folder, brief, cancel, progress):
 
 
 def export_project(folder):
-    project=folder/'rebuild';audit_project(project,probe(folder/'source.mp4'))
+    project=folder/'rebuild'
+    if not (project/'index.html').exists():raise ValueError('Rebuild this project first. There is no rebuild folder to export.')
+    audit_project(project,probe(folder/'source.mp4'))
     dest=folder/'hyperframes-rebuilt.zip'
     keep_audio=True
     if (folder/'brief.json').exists():keep_audio=json.loads((folder/'brief.json').read_text(encoding='utf-8')).get('keep_audio',True)
