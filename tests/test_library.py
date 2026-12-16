@@ -56,6 +56,51 @@ def test_duplicate_reuses_analysis_without_changing_original(library):
     assert json.loads((folder/'job.json').read_text())['name'] == 'Orbit'
 
 
+def test_duplicate_hyperframes_copy_renders_without_authoring(library, monkeypatch):
+    client, ident, folder = library
+    server.JOBS[ident]['brief'] = Brief(mode='hyperframes').model_dump()
+    (folder/'rebuild').mkdir()
+    (folder/'rebuild/index.html').write_text('<!doctype html><div data-composition-id="rebuilt"></div>')
+    (folder/'rebuild/project.json').write_text(json.dumps({'title':'Orbit','background':'#000000','layers':[]}))
+    (folder/'analysis-report.json').write_text(json.dumps({'version':7}))
+    authored = []
+    def author_must_not_run(*args, **kwargs):
+        authored.append(True)
+        raise AssertionError('Author should not run for a duplicated reconstruction.')
+    monkeypatch.setattr('app.rebuild_author.author', author_must_not_run)
+    monkeypatch.setattr('app.reconstruction.render', lambda *args, **kwargs: {'near_perfect':True,'cache_hit':False})
+    r = client.post(f'/api/jobs/{ident}/duplicate', headers=HEADERS)
+    assert r.status_code == 200
+    copy = r.json()
+    copied = folder.parent / copy['id']
+    assert (copied/'analysis-report.json').exists()
+    server.pipeline(copy['id'])
+    assert not authored
+    assert server.JOBS[copy['id']]['status'] == 'complete'
+
+
+def test_duplicated_hyperframes_without_report_still_skips_authoring(library, monkeypatch):
+    client, ident, folder = library
+    server.JOBS[ident]['brief'] = Brief(mode='hyperframes').model_dump()
+    (folder/'rebuild').mkdir()
+    (folder/'rebuild/index.html').write_text('<!doctype html><div data-composition-id="rebuilt"></div>')
+    (folder/'rebuild/project.json').write_text(json.dumps({'title':'Orbit','background':'#000000','layers':[]}))
+    authored = []
+    def author_must_not_run(*args, **kwargs):
+        authored.append(True)
+        raise AssertionError('Author should not run for a duplicated reconstruction.')
+    monkeypatch.setattr('app.rebuild_author.author', author_must_not_run)
+    monkeypatch.setattr('app.reconstruction.render', lambda *args, **kwargs: {'near_perfect':True,'cache_hit':False})
+    r = client.post(f'/api/jobs/{ident}/duplicate', headers=HEADERS)
+    assert r.status_code == 200
+    copy = r.json()
+    copied = folder.parent / copy['id']
+    assert not (copied/'analysis-report.json').exists()
+    server.pipeline(copy['id'])
+    assert not authored
+    assert server.JOBS[copy['id']]['status'] == 'complete'
+
+
 def test_remotion_export_contains_editable_source_and_no_original_video(library):
     client, ident, folder = library
     r = client.get(f'/api/jobs/{ident}/remotion')
