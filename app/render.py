@@ -36,8 +36,12 @@ def clear_region(frame, box, method, color):
     if method=='solid':frame[y0:y1,x0:x1]=ImageColor.getrgb(color)
     elif method=='gradient':
         # Original method: interpolate each column between rows outside the lettering.
-        top=frame[max(0,y0-1):max(0,y0-1)+1,x0:x1].astype(float)
-        bottom=frame[min(height-1,y1):min(height-1,y1)+1,x0:x1].astype(float)
+        # At a frame edge only one outside row exists, so use it for both ends (flat fill).
+        top_row=y0-1 if y0>0 else y1
+        bottom_row=y1 if y1<height else y0-1
+        if top_row>=height or bottom_row<0:return frame
+        top=frame[top_row:top_row+1,x0:x1].astype(float)
+        bottom=frame[bottom_row:bottom_row+1,x0:x1].astype(float)
         blend=np.linspace(0,1,y1-y0)[:,None,None]
         frame[y0:y1,x0:x1]=np.rint(top*(1-blend)+bottom*blend).clip(0,255).astype(np.uint8)
     else:

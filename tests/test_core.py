@@ -21,6 +21,25 @@ def test_cleaning_does_not_change_pixels_outside_mask():
     assert np.all(im[:30] == result[:30])
 
 
+def test_gradient_clear_at_top_edge_uses_row_below():
+    im = np.full((100,100,3), 200, dtype=np.uint8)
+    im[0:30,30:70] = 0
+    result = clear_region(im, (30,0,70,30), 'gradient', '#ffffff')
+    assert np.all(result == 200)
+
+
+def test_gradient_clear_at_bottom_edge_uses_row_above():
+    im = np.full((100,100,3), 200, dtype=np.uint8)
+    im[70:100,30:70] = 0
+    result = clear_region(im, (30,70,70,100), 'gradient', '#ffffff')
+    assert np.all(result == 200)
+
+
+def test_gradient_clear_covering_whole_height_is_left_alone():
+    im = np.zeros((20,20,3), dtype=np.uint8)
+    assert np.all(clear_region(im.copy(), (5,0,15,20), 'gradient', '#ffffff') == 0)
+
+
 @pytest.mark.parametrize('url', ['file:///etc/passwd','http://127.0.0.1/a.mp4','https://localhost/a','https://user:pass@example.com/a','https://[::1]/a'])
 def test_reject_local_and_credential_urls(url):
     with pytest.raises(ValueError): validate_url(url)
