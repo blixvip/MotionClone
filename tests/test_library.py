@@ -2,6 +2,7 @@ import json
 import threading
 import time
 import zipfile
+from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 from app import server
@@ -138,12 +139,22 @@ def test_render_failure_retry_reuses_saved_plan(library,monkeypatch):
     assert calls[0]==(server.pipeline,ident,True)
 
 
-def test_library_listing_omits_heavy_plans(library):
+def test_library_listing_omits_heavy_plans(library,monkeypatch):
     client,ident,_=library
+    server.persist(server.JOBS[ident])
+    opened=[]
+    real_read_text=Path.read_text
+    def guarded_read_text(self,*args,**kwargs):
+        if self.name in ('temporal.json','verification.json'):
+            opened.append(self.name)
+            raise AssertionError(f'/api/library read a saved analysis file: {self.name}')
+        return real_read_text(self,*args,**kwargs)
+    monkeypatch.setattr(Path,'read_text',guarded_read_text)
     response=client.get('/api/library')
     assert response.status_code==200
     job=response.json()[0]
     assert job['id']==ident and 'plan' not in job
+    assert job['scan']=={'decoded':48,'selected':4} and not opened
     assert client.get(f'/api/jobs/{ident}').json()['plan']['title']=='Orbit'
 
 
