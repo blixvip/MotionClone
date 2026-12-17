@@ -8,6 +8,7 @@ import os
 import re
 import shutil
 import subprocess
+import tempfile
 import time
 import zipfile
 from fractions import Fraction
@@ -184,9 +185,12 @@ def render(folder, brief, cancel, progress):
 def export_project(folder):
     project=folder/'hyperframes'
     if not (project/'manifest.json').exists():raise ValueError('Create the HyperFrames project first.')
-    dest=folder/'hyperframes-project.zip'
-    with zipfile.ZipFile(dest,'w',compression=zipfile.ZIP_DEFLATED) as archive:
-        for name in ['index.html','hyperframes.json','package.json','manifest.json','README.md','assets/source.mp4','vendor/gsap.min.js']:
-            archive.write(project/name,name)
-        if (folder/'verification.json').exists():archive.write(folder/'verification.json','verification.json')
+    fd,dest=tempfile.mkstemp(suffix='.zip');os.close(fd)
+    try:
+        with zipfile.ZipFile(dest,'w',compression=zipfile.ZIP_DEFLATED) as archive:
+            for name in ['index.html','hyperframes.json','package.json','manifest.json','README.md','assets/source.mp4','vendor/gsap.min.js']:
+                archive.write(project/name,name)
+            if (folder/'verification.json').exists():archive.write(folder/'verification.json','verification.json')
+    except BaseException:
+        os.unlink(dest);raise
     return dest
