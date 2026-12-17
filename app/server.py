@@ -5,6 +5,7 @@ import os
 import re
 import secrets
 import shutil
+import tempfile
 import threading
 import time
 import uuid
@@ -14,6 +15,7 @@ from pathlib import Path
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.background import BackgroundTask
 from PIL import Image, UnidentifiedImageError
 from .ai import analyze, auth_status
 from .media import MAX_BYTES, contact_sheets, download, prepare, review_timestamps, reference_frames, validate_url
@@ -40,6 +42,14 @@ CONNECTION=Connection()
 if HOSTED:
     if (Path(os.environ['CODEX_HOME'])/'auth.json').is_file():
         CONNECTION.client()
+
+
+OLD_EXPORT_ZIPS=('project.zip','hyperframes-project.zip','hyperframes-rebuilt.zip','remotion-project.zip')
+
+
+def clear_old_zips(folder):
+    # Earlier versions left these export ZIPs inside project folders; exports are now temporary files.
+    for name in OLD_EXPORT_ZIPS:(folder/name).unlink(missing_ok=True)
 
 
 def persist(job):
@@ -232,9 +242,17 @@ def remotion_export(id:str):
         if job['status'] in ('running','queued'):raise HTTPException(409,'Wait for the render to finish.')
         if job['brief']['mode']!='rebuild':raise HTTPException(409,'Choose Rebuild in Remotion and rebuild this reference before exporting editable Remotion layers.')
         if not (folder/'plan.json').exists():raise HTTPException(409,'Build the motion first.')
+        # The export rewrites the project's remotion/public files, so claim the single job slot
+        # to keep a render, retry or another export from touching them while it runs.
+        if ACTIVE['id']:raise HTTPException(409,'Another video is processing.')
+        ACTIVE['id']=id;clear_old_zips(folder)
+        plan=Plan.model_validate_json((folder/'plan.json').read_text(encoding='utf-8'));brief=Brief.model_validate(job['brief'])
+    try:
         from .remotion import export_project
-        dest=export_project(folder,Plan.model_validate_json((folder/'plan.json').read_text(encoding='utf-8')),Brief.model_validate(job['brief']))
-        return FileResponse(dest,filename='motionclone-remotion.zip')
+        dest=export_project(folder,plan,brief)
+    finally:
+        with LOCK:ACTIVE['id']=None
+    return FileResponse(dest,filename='motionclone-remotion.zip',background=BackgroundTask(os.unlink,dest))
 
 
 @app.get('/api/jobs/{id}/hyperframes')
@@ -243,11 +261,13 @@ def hyperframes_export(id:str):
         job=get_job(id)
         if job['status'] in ('running','queued'):raise HTTPException(409,'Wait for the render to finish.')
         if job['brief']['mode'] not in ('faithful','hyperframes'):raise HTTPException(409,'Create a HyperFrames version first.')
-        if job['brief']['mode']=='hyperframes':from .reconstruction import export_project
-        else:from .hyperframes import export_project
-        try:dest=export_project(DATA/id)
-        except ValueError as e:raise HTTPException(409,str(e))
-        return FileResponse(dest,filename='motionclone-hyperframes.zip')
+        clear_old_zips(DATA/id)
+        mode=job['brief']['mode']
+    if mode=='hyperframes':from .reconstruction import export_project
+    else:from .hyperframes import export_project
+    try:dest=export_project(DATA/id)
+    except ValueError as e:raise HTTPException(409,str(e))
+    return FileResponse(dest,filename='motionclone-hyperframes.zip',background=BackgroundTask(os.unlink,dest))
 
 
 async def save_upload(upload, dest, limit):
@@ -451,29 +471,37 @@ def rerender(id:str, plan:Plan):
 def export(id:str):
     job=get_job(id)
     if job['status'] in ('running','queued'):raise HTTPException(409,'Wait for this render to finish.')
-    folder=DATA/id;dest=folder/'project.zip'
-    with zipfile.ZipFile(dest,'w',compression=zipfile.ZIP_DEFLATED) as archive:
-        for path in folder.iterdir():
-            if path.suffix in ('.json','.txt','.jpg','.png','.mp4') and '.pending.' not in path.name:
-                archive.write(path,'project/'+path.name)
-        for path in (ROOT/'app').glob('*.py'):archive.write(path,'app/'+path.name)
-        if job['brief']['mode']=='hyperframes':
-            from .reconstruction import export_project
-            with zipfile.ZipFile(export_project(folder)) as composition:
-                for name in composition.namelist():archive.writestr('project/rebuild/'+name,composition.read(name))
-            for name in ['package.json','package-lock.json']:
-                archive.write(ROOT/'hyperframes'/name,'hyperframes/'+name)
-        if job['brief']['mode']=='faithful':
-            for path in (folder/'hyperframes').rglob('*'):
-                if path.is_file() and path.relative_to(folder/'hyperframes').parts[0] in ('assets','vendor','index.html','manifest.json','package.json','hyperframes.json','README.md'):
-                    archive.write(path,'project/hyperframes/'+path.relative_to(folder/'hyperframes').as_posix())
-            for name in ['package.json','package-lock.json']:
-                archive.write(ROOT/'hyperframes'/name,'hyperframes/'+name)
-        archive.write(ROOT/'scripts/render_project.py','render_project.py')
-        for name in ['requirements.lock.txt','README.md','THIRD_PARTY.md']:
-            if (ROOT/name).exists():archive.write(ROOT/name,name)
-        for path in (ROOT/'licenses').glob('*'):archive.write(path,'licenses/'+path.name)
-    return FileResponse(dest,filename='motionclone-project.zip')
+    folder=DATA/id;clear_old_zips(folder)
+    fd,dest=tempfile.mkstemp(suffix='.zip');os.close(fd)
+    try:
+        with zipfile.ZipFile(dest,'w',compression=zipfile.ZIP_DEFLATED) as archive:
+            for path in folder.iterdir():
+                if path.suffix in ('.json','.txt','.jpg','.png','.mp4') and '.pending.' not in path.name:
+                    archive.write(path,'project/'+path.name)
+            for path in (ROOT/'app').glob('*.py'):archive.write(path,'app/'+path.name)
+            if job['brief']['mode']=='hyperframes':
+                from .reconstruction import export_project
+                composition_zip=export_project(folder)
+                try:
+                    with zipfile.ZipFile(composition_zip) as composition:
+                        for name in composition.namelist():archive.writestr('project/rebuild/'+name,composition.read(name))
+                finally:
+                    os.unlink(composition_zip)
+                for name in ['package.json','package-lock.json']:
+                    archive.write(ROOT/'hyperframes'/name,'hyperframes/'+name)
+            if job['brief']['mode']=='faithful':
+                for path in (folder/'hyperframes').rglob('*'):
+                    if path.is_file() and path.relative_to(folder/'hyperframes').parts[0] in ('assets','vendor','index.html','manifest.json','package.json','hyperframes.json','README.md'):
+                        archive.write(path,'project/hyperframes/'+path.relative_to(folder/'hyperframes').as_posix())
+                for name in ['package.json','package-lock.json']:
+                    archive.write(ROOT/'hyperframes'/name,'hyperframes/'+name)
+            archive.write(ROOT/'scripts/render_project.py','render_project.py')
+            for name in ['requirements.lock.txt','README.md','THIRD_PARTY.md']:
+                if (ROOT/name).exists():archive.write(ROOT/name,name)
+            for path in (ROOT/'licenses').glob('*'):archive.write(path,'licenses/'+path.name)
+    except BaseException:
+        os.unlink(dest);raise
+    return FileResponse(dest,filename='motionclone-project.zip',background=BackgroundTask(os.unlink,dest))
 
 
 @app.get('/media/{id}/{name}')

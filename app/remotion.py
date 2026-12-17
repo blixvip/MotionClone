@@ -6,6 +6,7 @@ import subprocess
 import time
 import zipfile
 import os
+import tempfile
 from pathlib import Path
 from .media import probe
 from .process import Cancelled, log_tail, popen, run
@@ -30,15 +31,18 @@ def write_project(folder, plan, brief):
 
 def export_project(folder, plan, brief):
     public = write_project(folder,plan,brief)
-    dest = folder / 'remotion-project.zip'
-    with zipfile.ZipFile(dest,'w',compression=zipfile.ZIP_DEFLATED) as archive:
-        for name in ['package.json','package-lock.json','render.mjs']:
-            if (RUNTIME/name).exists():archive.write(RUNTIME/name,name)
-        for path in (RUNTIME/'src').glob('*'):archive.write(path,'src/'+path.name)
-        data=json.loads((public/'project.json').read_text(encoding='utf-8'))
-        for name in ['project.json',data['logo'],data['audio']]:
-            if name:archive.write(public/name,'public/'+name)
-        archive.writestr('README.md','# Saved Remotion graphic\n\nRun `npm ci` (or `npm install` if no lockfile), then `npm run studio` to preview and edit. Run `npm run render` to export out/video.mp4.\n\nEdit public/project.json for copy, colors and keyframes; src/Composition.jsx contains the editable React layers. Re-rendering does not call AI. Node.js and Chrome/Chromium are required. Remotion dependencies retain their licenses.\n')
+    fd, dest = tempfile.mkstemp(suffix='.zip'); os.close(fd)
+    try:
+        with zipfile.ZipFile(dest,'w',compression=zipfile.ZIP_DEFLATED) as archive:
+            for name in ['package.json','package-lock.json','render.mjs']:
+                if (RUNTIME/name).exists():archive.write(RUNTIME/name,name)
+            for path in (RUNTIME/'src').glob('*'):archive.write(path,'src/'+path.name)
+            data=json.loads((public/'project.json').read_text(encoding='utf-8'))
+            for name in ['project.json',data['logo'],data['audio']]:
+                if name:archive.write(public/name,'public/'+name)
+            archive.writestr('README.md','# Saved Remotion graphic\n\nRun `npm ci` (or `npm install` if no lockfile), then `npm run studio` to preview and edit. Run `npm run render` to export out/video.mp4.\n\nEdit public/project.json for copy, colors and keyframes; src/Composition.jsx contains the editable React layers. Re-rendering does not call AI. Node.js and Chrome/Chromium are required. Remotion dependencies retain their licenses.\n')
+    except BaseException:
+        os.unlink(dest);raise
     return dest
 
 

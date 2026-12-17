@@ -1,7 +1,9 @@
 """Render and audit independent HyperFrames layers. Never falls back to source replay."""
 import json
+import os
 import re
 import shutil
+import tempfile
 import time
 import zipfile
 from fractions import Fraction
@@ -144,9 +146,9 @@ def render(folder, brief, cancel, progress):
 
 def export_project(folder):
     project=folder/'rebuild';audit_project(project,probe(folder/'source.mp4'))
-    dest=folder/'hyperframes-rebuilt.zip'
     keep_audio=True
     if (folder/'brief.json').exists():keep_audio=json.loads((folder/'brief.json').read_text(encoding='utf-8')).get('keep_audio',True)
+    fd,dest=tempfile.mkstemp(suffix='.zip');os.close(fd)
     # scene_pipeline.build now forwards keep_audio into write_project, so a
     # project written today already has no <audio> tag and no assets/audio.m4a
     # when the user opted out. This strip stays as a compatibility pass for
@@ -154,14 +156,17 @@ def export_project(folder):
     # always written with audio. Do not remove it on the strength of the
     # write-side fix alone; it is also the last guard if a partial or resumed
     # rebuild leaves an older project on disk.
-    with zipfile.ZipFile(dest,'w',zipfile.ZIP_DEFLATED) as archive:
-        for name in PROJECT_FILES:
-            if (project/name).exists():
-                if name=='index.html' and not keep_audio:
-                    html=(project/name).read_text(encoding='utf-8');archive.writestr(name,re.sub(r'<audio\b[^>]*>.*?</audio>','',html,flags=re.S|re.I))
-                else:archive.write(project/name,name)
-        for directory in ['assets','vendor']:
-            for path in (project/directory).glob('*'):
-                if path.is_file() and (keep_audio or path.suffix not in ('.m4a','.aac','.mp3','.wav')):archive.write(path,directory+'/'+path.name)
-        if (folder/'verification.json').exists():archive.write(folder/'verification.json','verification.json')
+    try:
+        with zipfile.ZipFile(dest,'w',zipfile.ZIP_DEFLATED) as archive:
+            for name in PROJECT_FILES:
+                if (project/name).exists():
+                    if name=='index.html' and not keep_audio:
+                        html=(project/name).read_text(encoding='utf-8');archive.writestr(name,re.sub(r'<audio\b[^>]*>.*?</audio>','',html,flags=re.S|re.I))
+                    else:archive.write(project/name,name)
+            for directory in ['assets','vendor']:
+                for path in (project/directory).glob('*'):
+                    if path.is_file() and (keep_audio or path.suffix not in ('.m4a','.aac','.mp3','.wav')):archive.write(path,directory+'/'+path.name)
+            if (folder/'verification.json').exists():archive.write(folder/'verification.json','verification.json')
+    except BaseException:
+        os.unlink(dest);raise
     return dest
