@@ -60,12 +60,18 @@ def download(url, dest, cancel, progress):
                     if response.status_code>=400:
                         raise ValueError(f'The video host refused this link (HTTP {response.status_code}). Download the video and upload the file instead.')
                     total=0
-                    with dest.open('wb') as f:
-                        for chunk in response.iter_bytes(1024*512):
-                            if cancel.is_set(): raise Cancelled()
-                            total+=len(chunk)
-                            if total>MAX_BYTES: raise ValueError('Video exceeds the 250 MB limit.')
-                            f.write(chunk)
+                    part=dest.with_name(dest.name+'.part')
+                    try:
+                        with part.open('wb') as f:
+                            for chunk in response.iter_bytes(1024*512):
+                                if cancel.is_set(): raise Cancelled()
+                                total+=len(chunk)
+                                if total>MAX_BYTES: raise ValueError('Video exceeds the 250 MB limit.')
+                                f.write(chunk)
+                        part.replace(dest)
+                    except BaseException:
+                        part.unlink(missing_ok=True)
+                        raise
                     break
             else: raise ValueError('Too many redirects in video link.')
     if not dest.exists(): raise ValueError('No public video found. Download it and upload the file instead.')

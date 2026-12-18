@@ -50,3 +50,20 @@ def test_direct_link_reports_progress_before_the_file_is_complete(tmp_path, monk
                    lambda *args: sizes.append(destination.stat().st_size if destination.exists() else 0))
     assert destination.read_bytes() == body
     assert sizes and sizes[0] < len(body)
+
+
+def test_direct_link_cancellation_does_not_leave_partial_input(tmp_path, monkeypatch):
+    destination = tmp_path / 'input.bin'
+    monkeypatch.setattr(media, 'validate_url', urlparse)
+
+    class CancelAfterChunk:
+        def is_set(self):
+            return True
+
+    real_client = httpx.Client
+    monkeypatch.setattr(httpx, 'Client', lambda **kwargs: real_client(
+        transport=httpx.MockTransport(lambda request: httpx.Response(200, content=b'partial')), **kwargs))
+    with pytest.raises(media.Cancelled):
+        media.download('https://example.com/clip.mp4', destination, CancelAfterChunk(), lambda *args: None)
+    assert not destination.exists()
+    assert not destination.with_name(destination.name + '.part').exists()
