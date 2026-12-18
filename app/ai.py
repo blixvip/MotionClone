@@ -78,6 +78,7 @@ def analyze(folder, meta, brief, images, cancel, progress, *, previous=None, rev
     output=folder/f'{tag}.response.json'
     output.unlink(missing_ok=True)
     args=codex_command()+['exec','--ignore-user-config','--ephemeral','--skip-git-repo-check','--sandbox','read-only',
+        '--model',os.environ.get('FRAMEFORGE_MODEL','gpt-6-astra'),
         '-c','forced_login_method="chatgpt"','-c','features.shell_tool=false','-c','features.unified_exec=false',
         '-c',f'model_reasoning_effort="{"low" if fast else "medium" if review else "high"}"','--color','never','-o',str(output)]
     if not fast: args+=['--output-schema',str(schema_path)]
