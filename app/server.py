@@ -42,10 +42,26 @@ if HOSTED:
         CONNECTION.client()
 
 
+def remember_facts(job,folder):
+    """Copy the scan counts and verified mode from the saved files onto the job, so library polls can skip the files.
+    A missing or unreadable file stores None, so polls do not reopen it; the next save retries."""
+    scan=verified=None
+    try:
+        if (folder/'temporal.json').exists():
+            temporal=json.loads((folder/'temporal.json').read_text(encoding='utf-8'))
+            scan={'decoded':temporal['decoded_frames'],'selected':len(temporal['sample_frames'])}
+    except (OSError,ValueError,KeyError,TypeError) as exc:LOG.warning('Skipped scan counts for %s: %s',folder.name,exc)
+    try:
+        if (folder/'verification.json').exists():verified=json.loads((folder/'verification.json').read_text(encoding='utf-8')).get('mode')
+    except (OSError,ValueError,AttributeError) as exc:LOG.warning('Skipped verified mode for %s: %s',folder.name,exc)
+    job['scan']=scan;job['verified_mode']=verified
+
+
 def persist(job):
+    folder=DATA/job['id'];folder.mkdir(exist_ok=True)
+    remember_facts(job,folder)  # file reads stay outside LOCK; only the write below holds it
     with LOCK:
         value={k:v for k,v in job.items() if k not in ('cancel','future')}
-        folder=DATA/job['id'];folder.mkdir(exist_ok=True)
         tmp=folder/'job.tmp';tmp.write_text(json.dumps(value,indent=2),encoding='utf-8');tmp.replace(folder/'job.json')
 
 
@@ -71,15 +87,14 @@ def public(job, detailed=True):
         if job.get('renderer')!='hyperframes':
             for name in ['output.mp4','preview.mp4','verification.json']:result['files'].pop(name,None)
     for key,default in [('favorite',False),('archived',False),('collection',''),('tags',[])]:result.setdefault(key,default)
-    if (folder/'temporal.json').exists():
-        temporal=json.loads((folder/'temporal.json').read_text(encoding='utf-8'))
-        result['scan']={'decoded':temporal['decoded_frames'],'selected':len(temporal['sample_frames'])}
+    if 'scan' not in job:remember_facts(job,folder)
+    if job.get('scan'):result['scan']=job['scan']
     result['sheets']=[f'/media/{job["id"]}/{p.name}' for p in sorted(folder.glob('reference-*.jpg'))] if detailed else []
     if detailed and job['brief']['mode'] not in ('faithful','hyperframes') and (folder/'plan.json').exists():result['plan']=json.loads((folder/'plan.json').read_text(encoding='utf-8'))
     if job['brief']['mode']=='hyperframes':
         result['files'].pop('plan.json',None)
-        report=json.loads((folder/'verification.json').read_text(encoding='utf-8')) if (folder/'verification.json').exists() else {}
-        if report.get('mode')!='hyperframes':
+        if 'scan' not in job:remember_facts(job,folder)
+        if job.get('verified_mode')!='hyperframes':
             for name in ['output.mp4','preview.mp4','verification.json']:result['files'].pop(name,None)
     if detailed and 'verification.json' in result['files']:result['verification']=json.loads((folder/'verification.json').read_text(encoding='utf-8'))
     return result
