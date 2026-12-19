@@ -110,3 +110,12 @@ def test_failed_export_removes_its_temp_zip(tmp_path, monkeypatch):
     with pytest.raises(FileNotFoundError):
         hyperframes.export_project(folder)
     assert not list(scratch.glob('*.zip')), 'failed export left a temp ZIP behind'
+
+
+def test_remotion_export_releases_slot_when_plan_is_malformed(tmp_path, monkeypatch):
+    ident = 'c' * 12
+    folder, _, headers = _setup(tmp_path, monkeypatch, ident, 'rebuild')
+    (folder / 'plan.json').write_text('{not valid json', encoding='utf-8')
+    client = TestClient(server.app, raise_server_exceptions=False)
+    assert client.get(f'/api/jobs/{ident}/remotion', headers=headers).status_code == 500
+    assert server.ACTIVE['id'] is None, 'failed Remotion export kept the job slot claimed'

@@ -260,9 +260,10 @@ def remotion_export(id:str):
         # The export rewrites the project's remotion/public files, so claim the single job slot
         # to keep a render, retry or another export from touching them while it runs.
         if ACTIVE['id']:raise HTTPException(409,'Another video is processing.')
-        ACTIVE['id']=id;clear_old_zips(folder)
-        plan=Plan.model_validate_json((folder/'plan.json').read_text(encoding='utf-8'));brief=Brief.model_validate(job['brief'])
+        ACTIVE['id']=id
     try:
+        clear_old_zips(folder)
+        plan=Plan.model_validate_json((folder/'plan.json').read_text(encoding='utf-8'));brief=Brief.model_validate(job['brief'])
         from .remotion import export_project
         dest=export_project(folder,plan,brief)
     finally:
