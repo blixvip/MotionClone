@@ -94,3 +94,42 @@ def test_local_job_rejects_overlong_url_before_creating_project_folder(monkeypat
     assert response.status_code == 422
     assert response.json()['detail'] == 'That video link is too long.'
     assert list(tmp_path.iterdir()) == []
+
+
+def test_invalid_logo_cleans_up_project_folder(monkeypatch, tmp_path):
+    import app.server as server
+
+    monkeypatch.setattr(server, 'HOSTED', False)
+    monkeypatch.setattr(server, 'DATA', tmp_path)
+    response = client.post(
+        '/api/jobs',
+        headers={'X-Frameforge-Token': TOKEN},
+        files={
+            'video': ('clip.mp4', b'not really a video', 'video/mp4'),
+            'logo': ('logo.png', b'not an image', 'image/png'),
+        },
+        data={'url': '', 'brand': 'Demo', 'instructions': '', 'mode': 'hyperframes'},
+    )
+
+    assert response.status_code == 400
+    assert response.json()['detail'] == 'Use a PNG, JPEG or WebP logo up to 25 megapixels.'
+    assert list(tmp_path.iterdir()) == []
+    assert server.ACTIVE['id'] is None
+
+
+def test_empty_video_upload_cleans_up_project_folder(monkeypatch, tmp_path):
+    import app.server as server
+
+    monkeypatch.setattr(server, 'HOSTED', False)
+    monkeypatch.setattr(server, 'DATA', tmp_path)
+    response = client.post(
+        '/api/jobs',
+        headers={'X-Frameforge-Token': TOKEN},
+        files={'video': ('clip.mp4', b'', 'video/mp4')},
+        data={'url': '', 'brand': 'Demo', 'instructions': '', 'mode': 'hyperframes'},
+    )
+
+    assert response.status_code == 400
+    assert response.json()['detail'] == 'Uploaded file is empty.'
+    assert list(tmp_path.iterdir()) == []
+    assert server.ACTIVE['id'] is None

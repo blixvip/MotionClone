@@ -294,7 +294,9 @@ async def create_job(video:UploadFile|None=File(None),logo:UploadFile|None=File(
         persist(job);job['future']=POOL.submit(pipeline,id)
         return public(job)
     except Exception:
-        with LOCK:ACTIVE['id']=None
+        with LOCK:
+            ACTIVE['id']=None
+            if id not in JOBS:shutil.rmtree(folder,ignore_errors=True)
         raise
 
 
