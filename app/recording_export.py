@@ -50,7 +50,11 @@ def cached(folder):
         if not isinstance(report, dict) or report.get('verified') is not True:
             return None
         settings = RecordingOptions.model_validate(report.get('settings'))
-        if output.stat().st_size and report.get('output_sha256') == digest(output):
+        stat = output.stat()
+        if stat.st_size and report.get('size') == stat.st_size and report.get('mtime_ns') == stat.st_mtime_ns:
+            report['settings'] = settings.model_dump()
+            return report
+        if stat.st_size and report.get('output_sha256') == digest(output):
             report['settings'] = settings.model_dump()
             return report
     except (ValueError, OSError):
@@ -178,6 +182,8 @@ def render(folder, target, options, port, progress):
                   dimensions=[width, height], duration=duration, audio=bool(audio), audio_bitstream_match=audio_match,
                   output_sha256=digest(pending), seconds=round(time.monotonic() - started, 2))
     pending.replace(target / 'recording.mp4')
+    stat = (target / 'recording.mp4').stat()
+    report.update(size=stat.st_size, mtime_ns=stat.st_mtime_ns)
     verification = target / 'verification.pending.json'
     verification.write_text(json.dumps(report, indent=2), encoding='utf-8')
     verification.replace(target / 'verification.json')
