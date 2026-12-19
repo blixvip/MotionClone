@@ -147,6 +147,15 @@ def test_library_listing_omits_heavy_plans(library):
     assert client.get(f'/api/jobs/{ident}').json()['plan']['title']=='Orbit'
 
 
+def test_hyperframes_export_without_rebuild_returns_409(library):
+    client, ident, folder = library
+    server.JOBS[ident]['brief'] = Brief(mode='hyperframes').model_dump()
+    r = client.get(f'/api/jobs/{ident}/hyperframes')
+    assert r.status_code == 409
+    assert 'Rebuild this project first.' in r.json()['detail']
+    assert not (folder/'hyperframes-rebuilt.zip').exists()
+
+
 def test_unreadable_saved_projects_are_skipped_with_a_warning(library, caplog):
     client, ident, folder = library
     for name, text in [('truncated', '{"id":'), ('notobject', '[]')]:
