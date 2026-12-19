@@ -36,10 +36,16 @@ def clear_region(frame, box, method, color):
     if method=='solid':frame[y0:y1,x0:x1]=ImageColor.getrgb(color)
     elif method=='gradient':
         # Original method: interpolate each column between rows outside the lettering.
-        top=frame[max(0,y0-1):max(0,y0-1)+1,x0:x1].astype(float)
-        bottom=frame[min(height-1,y1):min(height-1,y1)+1,x0:x1].astype(float)
-        blend=np.linspace(0,1,y1-y0)[:,None,None]
-        frame[y0:y1,x0:x1]=np.rint(top*(1-blend)+bottom*blend).clip(0,255).astype(np.uint8)
+        # Sample rows must lie outside [y0,y1); at a frame edge use the one clean side (flat fill), or the colour if neither exists.
+        ty=y0-1 if y0>0 else None;by=y1 if y1<height else None
+        if ty is None and by is None:frame[y0:y1,x0:x1]=ImageColor.getrgb(color)
+        else:
+            if ty is None:ty=by
+            if by is None:by=ty
+            top=frame[ty:ty+1,x0:x1].astype(float)
+            bottom=frame[by:by+1,x0:x1].astype(float)
+            blend=np.linspace(0,1,y1-y0)[:,None,None]
+            frame[y0:y1,x0:x1]=np.rint(top*(1-blend)+bottom*blend).clip(0,255).astype(np.uint8)
     else:
         pad=12;lx=max(0,x0-pad);ly=max(0,y0-pad);rx=min(width,x1+pad);ry=min(height,y1+pad)
         roi=frame[ly:ry,lx:rx];mask=np.zeros(roi.shape[:2],np.uint8)
