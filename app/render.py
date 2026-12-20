@@ -65,7 +65,30 @@ FONT_FALLBACKS={
 }
 
 
+SYSTEM_FONT_DIRS=('/usr/share/fonts','/usr/local/share/fonts','~/.fonts','~/.local/share/fonts','/Library/Fonts','/System/Library/Fonts')
+SYSTEM_FONT_FILES={
+    ('sans','regular'):('arial.ttf',),('sans','bold'):('arial_bold.ttf','arialbd.ttf'),
+    ('serif','regular'):('georgia.ttf',),('serif','bold'):('georgia_bold.ttf','georgiab.ttf'),
+    ('mono','regular'):('consola.ttf',),('mono','bold'):('consola_bold.ttf','consolab.ttf'),
+}
+
+
+@lru_cache(maxsize=1)
+def _installed_fonts():
+    # Lower-cased file name -> first path found under the standard font directories.
+    found={}
+    for folder in SYSTEM_FONT_DIRS:
+        root=Path(folder).expanduser()
+        if root.is_dir():
+            for dirpath,_,files in os.walk(root):
+                for name in files:found.setdefault(name.lower(),os.path.join(dirpath,name))
+    return found
+
+
 def _font_paths(family,weight):
+    installed=_installed_fonts()
+    for name in SYSTEM_FONT_FILES[family,weight]:
+        if name in installed:yield installed[name]
     for name in FONT_FALLBACKS[family,weight]:
         if name.startswith('/'):yield name
         else:
