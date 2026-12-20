@@ -40,6 +40,20 @@ def test_recording_cache_rejects_changed_output(tmp_path):
     assert cached(tmp_path) is None
 
 
+def test_recording_cache_does_not_rehash_unchanged_file(tmp_path, monkeypatch):
+    from app import recording_export
+    output = tmp_path / 'recording.mp4'
+    output.write_bytes(b'verified-video')
+    stat = output.stat()
+    (tmp_path / 'verification.json').write_text(json.dumps({'verified': True, 'settings': RecordingOptions().model_dump(), 'output_sha256': hashlib.sha256(b'verified-video').hexdigest(), 'size': stat.st_size, 'mtime_ns': stat.st_mtime_ns}))
+    calls = []
+    original = recording_export.digest
+    monkeypatch.setattr(recording_export, 'digest', lambda path: calls.append(path) or original(path))
+    assert cached(tmp_path)
+    assert cached(tmp_path)
+    assert len(calls) == 0
+
+
 @pytest.mark.parametrize('report', [[], None, {'verified': True}, {'verified': True, 'settings': {'look': '../bad'}}])
 def test_recording_cache_rejects_malformed_reports_without_crashing(tmp_path, report):
     output = tmp_path / 'recording.mp4'
