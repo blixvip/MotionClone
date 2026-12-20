@@ -20,7 +20,7 @@
       if(!entry||entry.project!==project||Date.now()-entry.started>86400000)return null;
       if(!['queued','running','complete','error'].includes(entry.status))return null;
       if(entry.key&&!/^[a-f0-9]{20}$/.test(entry.key))return null;
-      if(!['studio','paper','signal','cobalt','peach','mono'].includes(entry.settings?.look)
+      if(!(window.recordingLooks||[]).includes(entry.settings?.look)
         ||!['landscape','portrait','square','ultrawide','feed'].includes(entry.settings?.format)
         ||!['split','stack','spotlight','wipe'].includes(entry.settings?.layout))return null;
       entries.set(project,entry);return entry;

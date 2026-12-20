@@ -12,6 +12,7 @@
     {id:'peach',name:'Peach',detail:'Warm poster · short form',format:'portrait',layout:'spotlight'},
     {id:'mono',name:'Monochrome',detail:'Black & white · square',format:'square',layout:'split'},
   ];
+  window.recordingLooks=presets.map(p=>p.id);
   const formats={landscape:[1920,1080],portrait:[1080,1920],square:[1080,1080],ultrawide:[3840,1080],feed:[1080,1350]};
   const layouts=['split','stack','spotlight','wipe'];
   const compositions=[

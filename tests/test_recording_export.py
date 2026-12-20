@@ -134,6 +134,18 @@ def test_verified_recording_can_be_downloaded_after_restart(routes):
     assert not calls
 
 
+def test_editorial_look_downloads_with_display_name(routes):
+    client, folder, job, calls = routes
+    target = folder / 'recordings' / ('a' * 20); target.mkdir(parents=True)
+    content = b'framed-recording'
+    (target / 'recording.mp4').write_bytes(content)
+    (target / 'verification.json').write_text(json.dumps({'verified': True, 'settings': {'look': 'paper', 'format': 'landscape', 'layout': 'split'}, 'output_sha256': hashlib.sha256(content).hexdigest()}))
+    response = client.get(f'/api/jobs/{job["id"]}/recording/{"a" * 20}/download')
+    assert response.status_code == 200 and response.content == content
+    assert 'motionclone-editorial-landscape-split.mp4' in response.headers['content-disposition']
+    assert not calls
+
+
 def test_pending_export_status_survives_restart_with_actionable_error(routes):
     client, folder, job, calls = routes
     task = client.post(f'/api/jobs/{job["id"]}/recording', json={'look': 'mono'}).json()
