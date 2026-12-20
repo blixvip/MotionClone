@@ -9,7 +9,7 @@ from fastapi import HTTPException
 from fastapi.responses import FileResponse
 from playwright.sync_api import Error as BrowserError
 
-from .recording_export import RecordingOptions, cached, fingerprint, render
+from .recording_export import LOOK_FILE_NAMES, RecordingOptions, cached, fingerprint, render
 
 MAX_EXPORTS = 3  # One renderer, at most two waiting exports.
 
@@ -136,5 +136,5 @@ def install(app, data, get_job, port):
         if not report:
             raise HTTPException(409, 'This recording export is not ready. Use Download MP4 to create it.')
         settings = report['settings']
-        name = f'motionclone-{settings["look"]}-{settings["format"]}-{settings["layout"]}.mp4'
+        name = f'motionclone-{LOOK_FILE_NAMES[settings["look"]]}-{settings["format"]}-{settings["layout"]}.mp4'
         return FileResponse(folder / 'recording.mp4', filename=name, media_type='video/mp4')

@@ -16,6 +16,7 @@ from .process import popen, run
 ROOT = Path(__file__).resolve().parents[1]
 FORMATS = {'landscape': (1920, 1080), 'portrait': (1080, 1920), 'square': (1080, 1080),
            'ultrawide': (3840, 1080), 'feed': (1080, 1350)}
+LOOK_FILE_NAMES = {'studio': 'studio', 'paper': 'editorial', 'signal': 'signal', 'cobalt': 'cobalt', 'peach': 'peach', 'mono': 'mono'}
 
 
 class RecordingOptions(Strict):
