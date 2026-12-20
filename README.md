@@ -43,7 +43,7 @@
 </p>
 
 <p align="center">
-  🛠 <strong>Built in the open</strong> — 13 contributors · 10 good first issues · we review PRs within 24h → <a href="https://github.com/blixvip/MotionClone/issues/16">start here</a>
+  🛠 <strong>Built in the open</strong> — 13 contributors · 8 good first issues · we review PRs within 24h → <a href="https://github.com/blixvip/MotionClone/issues/16">start here</a>
 </p>
 
 <p align="center">
@@ -189,7 +189,7 @@ Everyone outside the core team who has had a pull request merged, most merged PR
 
 | | Contributor | PRs | What they shipped |
 | --- | --- | ---: | --- |
-| <img src="https://github.com/jay23606.png?size=64" width="32" height="32" alt=""> | [@jay23606](https://github.com/jay23606) | 6 | [#63](https://github.com/blixvip/MotionClone/pull/63) Restore keyboard focus after moving or removing an editor segment<br>[#64](https://github.com/blixvip/MotionClone/pull/64) Stop screen readers announcing the elapsed timer every 1.8 seconds<br>[#68](https://github.com/blixvip/MotionClone/pull/68) Fix gradient clean smearing text at top and bottom frame edges<br>…and [3 more](https://github.com/blixvip/MotionClone/pulls?q=is%3Apr+is%3Amerged+author%3Ajay23606) |
+| <img src="https://github.com/jay23606.png?size=64" width="32" height="32" alt=""> | [@jay23606](https://github.com/jay23606) | 9 | [#63](https://github.com/blixvip/MotionClone/pull/63) Restore keyboard focus after moving or removing an editor segment<br>[#64](https://github.com/blixvip/MotionClone/pull/64) Stop screen readers announcing the elapsed timer every 1.8 seconds<br>[#68](https://github.com/blixvip/MotionClone/pull/68) Fix gradient clean smearing text at top and bottom frame edges<br>…and [6 more](https://github.com/blixvip/MotionClone/pulls?q=is%3Apr+is%3Amerged+author%3Ajay23606) |
 | <img src="https://github.com/hskl18.png?size=64" width="32" height="32" alt=""> | [@hskl18](https://github.com/hskl18) | 5 | [#55](https://github.com/blixvip/MotionClone/pull/55) Report progress while a direct video link downloads<br>[#57](https://github.com/blixvip/MotionClone/pull/57) Read only the end of render logs while polling<br>[#60](https://github.com/blixvip/MotionClone/pull/60) Skip unreadable saved projects at startup with a warning<br>…and [2 more](https://github.com/blixvip/MotionClone/pulls?q=is%3Apr+is%3Amerged+author%3Ahskl18) |
 | <img src="https://github.com/hussain-alsaibai.png?size=64" width="32" height="32" alt=""> | [@hussain-alsaibai](https://github.com/hussain-alsaibai) | 3 | [#50](https://github.com/blixvip/MotionClone/pull/50) Pass keep_audio through to the rebuilt HyperFrames project<br>[#54](https://github.com/blixvip/MotionClone/pull/54) Stop the static build linking to the server-only /editor page<br>[#65](https://github.com/blixvip/MotionClone/pull/65) Cap the preview render on the longest edge, not the width |
 | <img src="https://github.com/taha-yasin-saad.png?size=64" width="32" height="32" alt=""> | [@taha-yasin-saad](https://github.com/taha-yasin-saad) | 2 | [#30](https://github.com/blixvip/MotionClone/pull/30) Add the missing spaces in the reconstruction prompts<br>[#31](https://github.com/blixvip/MotionClone/pull/31) Name the real install command in the Remotion error |
