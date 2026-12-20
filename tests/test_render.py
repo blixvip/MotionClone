@@ -67,6 +67,28 @@ def test_font_fallback_keeps_family_and_weight(monkeypatch,tmp_path,family,weigh
         font_for.cache_clear()
 
 
+def test_font_for_finds_font_in_user_font_dir(monkeypatch,tmp_path):
+    import app.render as render_mod
+    home=tmp_path/'home';(home/'.fonts').mkdir(parents=True)
+    face=home/'.fonts'/'Arial.ttf';face.write_bytes(b'')
+    monkeypatch.setenv('HOME',str(home))
+    monkeypatch.setenv('WINDIR',str(tmp_path/'no-windows'))
+    # Scan only the test's own font dir, so a real /usr/share/fonts Arial.ttf cannot win.
+    monkeypatch.setattr(render_mod,'SYSTEM_FONT_DIRS',(str(home/'.fonts'),),raising=False)
+    chosen=[]
+    monkeypatch.setattr(ImageFont,'truetype',lambda *a,**k:chosen.append(a[0]) or 'font')
+    monkeypatch.setattr(ImageFont,'load_default',lambda *a,**k:'default')
+    def clear_caches():
+        font_for.cache_clear()
+        if hasattr(render_mod,'_installed_fonts'):render_mod._installed_fonts.cache_clear()
+    clear_caches()
+    try:
+        assert font_for('sans','regular',32)=='font'
+        assert chosen[0]==str(face)
+    finally:
+        clear_caches()
+
+
 @pytest.mark.parametrize('width,height,long_edge,short_edge',[
     (320,180,320,180),   # landscape fixture: under the cap, unchanged
     (720,1280,960,540),  # portrait: 960/width > 1 used to skip the downscale
