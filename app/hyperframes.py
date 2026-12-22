@@ -140,44 +140,49 @@ def verify(source, output, folder, brief, cancel):
         'note':'SSIM compares decoded output to the imported source. Source artwork is reused, not rebuilt as editable objects.'}
 
 
+def remove_frames(frames, folder):
+    # Only remove PNGs created by the calling render, inside the verified project directory.
+    if frames.resolve().parent==folder.resolve():shutil.rmtree(frames,ignore_errors=True)
+
+
 def render(folder, brief, cancel, progress):
     if not CLI.exists():raise ValueError('HyperFrames is missing. Run Start MotionClone to install it.')
     progress('Preparing HyperFrames with the original artwork',12)
     project, manifest = write_project(folder,brief,cancel)
     # A fresh output directory prevents stale frames from a previous attempt entering the encode.
     frames = folder / ('frames-' + str(time.time_ns()))
-    progress('Checking the HyperFrames composition',16)
-    run_cli(['check',str(project),'--json'],folder,cancel)
-    run_cli(['render',str(project),'--format','png-sequence','--output',str(frames),
-        '--fps',manifest['fps'],'--quality','high','--video-frame-format','png','--workers','2',
-        '--no-best-effort'],folder,cancel,progress)
-    images = sorted(frames.glob('*.png'))
-    if len(images)!=manifest['frames']:raise ValueError(f'HyperFrames returned {len(images)} frames; expected {manifest["frames"]}. Output was not accepted.')
-    progress('Encoding the video and preserving audio',88)
-    # The concat manifest avoids assumptions about HyperFrames filename padding.
     listing = folder/'frames.concat.txt'
-    listing.write_text(''.join(f"file '{p.as_posix()}'\nduration {1/float(Fraction(manifest['fps'])):.15f}\n" for p in images),encoding='utf-8')
     pending = folder/'output.pending.mp4'
     video_only = folder/'video.pending.mp4'
-    args=['ffmpeg','-y','-v','error','-f','concat','-safe','0','-r',manifest['fps'],'-i',str(listing),'-map','0:v:0']
-    args+=['-c:v','libx264','-preset','fast','-crf','0','-pix_fmt','yuv420p',
-           '-r',manifest['fps'],'-frames:v',str(manifest['frames']),'-movflags','+faststart',str(video_only)]
-    run(args,timeout=300,cancel=cancel)
-    if manifest['audio']:
-        # Mux separately: -frames:v on a combined encode can truncate the last audio packets.
-        run(['ffmpeg','-y','-v','error','-i',str(video_only),'-i',str(folder/'source.mp4'),
-             '-map','0:v:0','-map','1:a:0','-c','copy','-movflags','+faststart',str(pending)],timeout=120,cancel=cancel)
-        video_only.unlink(missing_ok=True)
-    else:video_only.replace(pending)
-    progress('Comparing every rendered frame against the reference',95)
-    report=verify(folder/'source.mp4',pending,folder,brief,cancel)
-    if cancel.is_set():raise Cancelled()
-    pending.replace(folder/'output.mp4')
-    (folder/'verification.json').write_text(json.dumps(report,indent=2),encoding='utf-8')
-    # Only remove PNGs created by this call, inside the verified project directory.
-    if frames.resolve().parent!=folder.resolve():raise ValueError('Invalid frame directory.')
-    shutil.rmtree(frames)
-    listing.unlink(missing_ok=True)
+    try:
+        progress('Checking the HyperFrames composition',16)
+        run_cli(['check',str(project),'--json'],folder,cancel)
+        run_cli(['render',str(project),'--format','png-sequence','--output',str(frames),
+            '--fps',manifest['fps'],'--quality','high','--video-frame-format','png','--workers','2',
+            '--no-best-effort'],folder,cancel,progress)
+        images = sorted(frames.glob('*.png'))
+        if len(images)!=manifest['frames']:raise ValueError(f'HyperFrames returned {len(images)} frames; expected {manifest["frames"]}. Output was not accepted.')
+        progress('Encoding the video and preserving audio',88)
+        # The concat manifest avoids assumptions about HyperFrames filename padding.
+        listing.write_text(''.join(f"file '{p.as_posix()}'\nduration {1/float(Fraction(manifest['fps'])):.15f}\n" for p in images),encoding='utf-8')
+        args=['ffmpeg','-y','-v','error','-f','concat','-safe','0','-r',manifest['fps'],'-i',str(listing),'-map','0:v:0']
+        args+=['-c:v','libx264','-preset','fast','-crf','0','-pix_fmt','yuv420p',
+               '-r',manifest['fps'],'-frames:v',str(manifest['frames']),'-movflags','+faststart',str(video_only)]
+        run(args,timeout=300,cancel=cancel)
+        if manifest['audio']:
+            # Mux separately: -frames:v on a combined encode can truncate the last audio packets.
+            run(['ffmpeg','-y','-v','error','-i',str(video_only),'-i',str(folder/'source.mp4'),
+                 '-map','0:v:0','-map','1:a:0','-c','copy','-movflags','+faststart',str(pending)],timeout=120,cancel=cancel)
+            video_only.unlink(missing_ok=True)
+        else:video_only.replace(pending)
+        progress('Comparing every rendered frame against the reference',95)
+        report=verify(folder/'source.mp4',pending,folder,brief,cancel)
+        if cancel.is_set():raise Cancelled()
+        pending.replace(folder/'output.mp4')
+        (folder/'verification.json').write_text(json.dumps(report,indent=2),encoding='utf-8')
+    finally:
+        remove_frames(frames,folder)
+        for leftover in (listing,video_only,pending):leftover.unlink(missing_ok=True)
     return folder/'output.mp4'
 
 

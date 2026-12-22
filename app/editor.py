@@ -56,30 +56,31 @@ def validate_sources(edit, data, jobs):
 def assemble(edit, data, folder, cancel, progress):
     width,height = {'landscape':(1280,720),'portrait':(720,1280),'square':(1080,1080)}[edit.format]
     parts=[]
-    for index, segment in enumerate(edit.segments):
-        source=data/segment.project/'source.mp4'
-        meta=probe(source)
-        if segment.end>meta['duration']+.001:
-            raise ValueError('A reference changed. Choose its segment again.')
-        duration=segment.end-segment.start
-        dest=folder/f'edit-part-{index:02}.mp4'
-        progress(f'Preparing segment {index+1} of {len(edit.segments)}',2+index*3)
-        command=['ffmpeg','-y','-v','error','-ss',str(segment.start),'-i',str(source)]
-        if not meta['audio'] or not edit.keep_audio:
-            command+=['-f','lavfi','-i','anullsrc=channel_layout=stereo:sample_rate=48000']
-        command+=['-map','0:v:0','-map','0:a:0' if meta['audio'] and edit.keep_audio else '1:a:0',
-                  '-t',str(duration),'-vf',f'scale={width}:{height}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30',
-                  '-af','apad,aresample=48000','-ac','2','-c:v','libx264','-preset','veryfast','-crf','18','-pix_fmt','yuv420p','-c:a','aac','-movflags','+faststart',str(dest)]
-        run(command,timeout=300,cancel=cancel);parts.append(dest)
     listing=folder/'edit-parts.txt'
-    listing.write_text(''.join(f"file '{p.name}'\n" for p in parts),encoding='utf-8')
-    # Bound the final duration: per-part AAC padding must not push a 120s edit
-    # past the reconstruction input limit.
-    duration=sum(segment.end-segment.start for segment in edit.segments)
-    run(['ffmpeg','-y','-v','error','-f','concat','-safe','1','-i',str(listing),'-t',str(duration),
-         '-c:v','libx264','-preset','veryfast','-crf','18','-c:a','aac','-movflags','+faststart','-f','mp4',str(folder/'input.bin')],timeout=300,cancel=cancel)
-    for part in parts: part.unlink()
-    listing.unlink()
+    try:
+        for index, segment in enumerate(edit.segments):
+            source=data/segment.project/'source.mp4'
+            meta=probe(source)
+            if segment.end>meta['duration']+.001:
+                raise ValueError('A reference changed. Choose its segment again.')
+            duration=segment.end-segment.start
+            dest=folder/f'edit-part-{index:02}.mp4'
+            progress(f'Preparing segment {index+1} of {len(edit.segments)}',2+index*3)
+            command=['ffmpeg','-y','-v','error','-ss',str(segment.start),'-i',str(source)]
+            if not meta['audio'] or not edit.keep_audio:
+                command+=['-f','lavfi','-i','anullsrc=channel_layout=stereo:sample_rate=48000']
+            command+=['-map','0:v:0','-map','0:a:0' if meta['audio'] and edit.keep_audio else '1:a:0',
+                      '-t',str(duration),'-vf',f'scale={width}:{height}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30',
+                      '-af','apad,aresample=48000','-ac','2','-c:v','libx264','-preset','veryfast','-crf','18','-pix_fmt','yuv420p','-c:a','aac','-movflags','+faststart',str(dest)]
+            parts.append(dest);run(command,timeout=300,cancel=cancel)
+        listing.write_text(''.join(f"file '{p.name}'\n" for p in parts),encoding='utf-8')
+        # Bound the final duration: per-part AAC padding must not push a 120s edit
+        # past the reconstruction input limit.
+        duration=sum(segment.end-segment.start for segment in edit.segments)
+        run(['ffmpeg','-y','-v','error','-f','concat','-safe','1','-i',str(listing),'-t',str(duration),
+             '-c:v','libx264','-preset','veryfast','-crf','18','-c:a','aac','-movflags','+faststart','-f','mp4',str(folder/'input.bin')],timeout=300,cancel=cancel)
+    finally:
+        for leftover in (*parts,listing):leftover.unlink(missing_ok=True)
 
 
 def install(app, server):

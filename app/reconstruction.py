@@ -7,7 +7,7 @@ import zipfile
 from fractions import Fraction
 from PIL import Image
 
-from .hyperframes import run_cli, frame_info, VERSION
+from .hyperframes import run_cli, frame_info, remove_frames, VERSION
 from .media import probe
 from .process import run, Cancelled
 from .scene_pipeline import digest
@@ -98,47 +98,49 @@ def render(folder, brief, cancel, progress):
     expected,fps=frame_info(folder/'source.mp4',cancel)
     progress('Rendering rebuilt HyperFrames layers',60)
     frames=folder/('rebuilt-frames-'+str(time.time_ns()))
-    run_cli(['render',str(project),'--format','png-sequence','--output',str(frames),
-             '--fps',fps,'--quality','high','--workers','2','--no-best-effort'],folder,cancel,
-            lambda stage,pct:progress('Rendering rebuilt HyperFrames layers',60+round(max(0,pct-20)*.4)))
-    images=sorted(frames.glob('*.png'))
-    if len(images)!=expected:raise ValueError(f'Rebuild rendered {len(images)} frames instead of {expected}.')
-    progress('Encoding rebuilt layers and original audio',88)
     video_only=folder/'rebuilt-video.pending.mp4'
-    run(['ffmpeg','-y','-v','error','-framerate',fps,'-start_number','1','-i',str(frames/'frame_%06d.png'),
-         '-frames:v',str(expected),'-c:v','libx264','-preset','fast','-crf','12','-pix_fmt','yuv420p',str(video_only)],timeout=300,cancel=cancel)
     pending=folder/'rebuilt.pending.mp4'
-    if brief.keep_audio and meta['audio']:
-        run(['ffmpeg','-y','-v','error','-i',str(video_only),'-i',str(folder/'source.mp4'),'-map','0:v:0','-map','1:a:0',
-             '-c','copy','-movflags','+faststart',str(pending)],timeout=120,cancel=cancel);video_only.unlink()
-    else:video_only.replace(pending)
-    progress('Comparing every rebuilt frame against the reference',95)
-    report=compare_frames(folder,pending,cancel);report['structure']=structure
-    report.update(fingerprint=key,output_sha256=digest(pending),cache_hit=False,render_seconds=round(time.monotonic()-started,2))
-    analysis=folder/'analysis-report.json'
-    if analysis.exists():report['analysis']=json.loads(analysis.read_text(encoding='utf-8'))
-    media_file=folder/'media.json'
-    if media_file.exists():report['normalizations']=json.loads(media_file.read_text(encoding='utf-8')).get('normalizations',[])
-    if report['audio_present']!=bool(brief.keep_audio and meta['audio']):raise ValueError('Rebuilt audio does not match the requested setting.')
-    if cancel.is_set():raise Cancelled()
-    # Preserve the rejected source-copy export for provenance. Never relabel it as a rebuild.
-    old=folder/'output.mp4'
-    if old.exists() and not (folder/'original-copy.mp4').exists():shutil.copy2(old,folder/'original-copy.mp4')
-    pending.replace(old)
-    (folder/'verification.json').write_text(json.dumps(report,indent=2),encoding='utf-8')
-    (project/'manifest.json').write_text(json.dumps({'renderer':'hyperframes','version':VERSION,'independent_visual_layers':True,
-        'source_backed':False,'dimensions':report['dimensions'],'fps':fps,'frames':expected,'structure':structure,
-        'visual_match':report['visual_check'],'ssim_mean':report['ssim_mean']},indent=2),encoding='utf-8')
-    (project/'README.md').write_text('# Editable HyperFrames reconstruction\n\n'
-        'The original video is NOT a visual layer. Text, panels, characters and effects are CSS/SVG objects. '
-        'Any isolated artwork assets are listed in manifest.json; original audio can be preserved. '
-        'measurements.js contains object bounds measured across the reference, not image frames. glass-vectors.js contains editable fragment polygons.\n\n'
-        'Edit project.json and run `npm run sync` for generated scenes, or scene-*.js and tokens.css for authored scenes. Install Node.js 22+ and FFmpeg, then `npm install`, '
-        '`npm run preview`, or `npm run render`. No source video is required for rendering.\n\n'
-        'The verification report measures visual differences independently of checking that the project has separate layers. '
-        'This render must not be described as 1:1 unless the comparison supports it.\n',encoding='utf-8')
-    if frames.resolve().parent!=folder.resolve():raise ValueError('Invalid temporary frame directory.')
-    shutil.rmtree(frames)
+    try:
+        run_cli(['render',str(project),'--format','png-sequence','--output',str(frames),
+                 '--fps',fps,'--quality','high','--workers','2','--no-best-effort'],folder,cancel,
+                lambda stage,pct:progress('Rendering rebuilt HyperFrames layers',60+round(max(0,pct-20)*.4)))
+        images=sorted(frames.glob('*.png'))
+        if len(images)!=expected:raise ValueError(f'Rebuild rendered {len(images)} frames instead of {expected}.')
+        progress('Encoding rebuilt layers and original audio',88)
+        run(['ffmpeg','-y','-v','error','-framerate',fps,'-start_number','1','-i',str(frames/'frame_%06d.png'),
+             '-frames:v',str(expected),'-c:v','libx264','-preset','fast','-crf','12','-pix_fmt','yuv420p',str(video_only)],timeout=300,cancel=cancel)
+        if brief.keep_audio and meta['audio']:
+            run(['ffmpeg','-y','-v','error','-i',str(video_only),'-i',str(folder/'source.mp4'),'-map','0:v:0','-map','1:a:0',
+                 '-c','copy','-movflags','+faststart',str(pending)],timeout=120,cancel=cancel);video_only.unlink()
+        else:video_only.replace(pending)
+        progress('Comparing every rebuilt frame against the reference',95)
+        report=compare_frames(folder,pending,cancel);report['structure']=structure
+        report.update(fingerprint=key,output_sha256=digest(pending),cache_hit=False,render_seconds=round(time.monotonic()-started,2))
+        analysis=folder/'analysis-report.json'
+        if analysis.exists():report['analysis']=json.loads(analysis.read_text(encoding='utf-8'))
+        media_file=folder/'media.json'
+        if media_file.exists():report['normalizations']=json.loads(media_file.read_text(encoding='utf-8')).get('normalizations',[])
+        if report['audio_present']!=bool(brief.keep_audio and meta['audio']):raise ValueError('Rebuilt audio does not match the requested setting.')
+        if cancel.is_set():raise Cancelled()
+        # Preserve the rejected source-copy export for provenance. Never relabel it as a rebuild.
+        old=folder/'output.mp4'
+        if old.exists() and not (folder/'original-copy.mp4').exists():shutil.copy2(old,folder/'original-copy.mp4')
+        pending.replace(old)
+        (folder/'verification.json').write_text(json.dumps(report,indent=2),encoding='utf-8')
+        (project/'manifest.json').write_text(json.dumps({'renderer':'hyperframes','version':VERSION,'independent_visual_layers':True,
+            'source_backed':False,'dimensions':report['dimensions'],'fps':fps,'frames':expected,'structure':structure,
+            'visual_match':report['visual_check'],'ssim_mean':report['ssim_mean']},indent=2),encoding='utf-8')
+        (project/'README.md').write_text('# Editable HyperFrames reconstruction\n\n'
+            'The original video is NOT a visual layer. Text, panels, characters and effects are CSS/SVG objects. '
+            'Any isolated artwork assets are listed in manifest.json; original audio can be preserved. '
+            'measurements.js contains object bounds measured across the reference, not image frames. glass-vectors.js contains editable fragment polygons.\n\n'
+            'Edit project.json and run `npm run sync` for generated scenes, or scene-*.js and tokens.css for authored scenes. Install Node.js 22+ and FFmpeg, then `npm install`, '
+            '`npm run preview`, or `npm run render`. No source video is required for rendering.\n\n'
+            'The verification report measures visual differences independently of checking that the project has separate layers. '
+            'This render must not be described as 1:1 unless the comparison supports it.\n',encoding='utf-8')
+    finally:
+        remove_frames(frames,folder)
+        for leftover in (video_only,pending):leftover.unlink(missing_ok=True)
     return report
 
 
