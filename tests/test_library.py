@@ -179,3 +179,16 @@ def test_unreadable_saved_projects_are_skipped_with_a_warning(library, caplog):
     assert [job['id'] for job in client.get('/api/library').json()] == [ident]
     for name in ('truncated', 'notobject'):
         assert any(str(server.DATA / name / 'job.json') in record.getMessage() for record in caplog.records)
+
+
+def test_render_edits_resets_progress_from_the_previous_run(library, monkeypatch):
+    client, ident, folder = library
+    server.JOBS[ident].update(stage='Video ready', progress=100, started=1.0)
+    monkeypatch.setattr(server.POOL, 'submit', lambda *args: None)
+    before = time.time()
+    r = client.post(f'/api/jobs/{ident}/render', headers=HEADERS, json=json.loads((folder/'plan.json').read_text()))
+    assert r.status_code == 200
+    job = r.json()
+    assert job['stage'] == 'Starting saved project'
+    assert job['progress'] == 0
+    assert job['started'] >= before

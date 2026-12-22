@@ -459,7 +459,7 @@ def rerender(id:str, plan:Plan):
         if job['brief']['mode'] in ('faithful','hyperframes'):raise HTTPException(409,'Edit the HyperFrames project download, then render it in HyperFrames.')
         if not (folder/'media.json').exists():raise HTTPException(409,'Import the reference first.')
         (folder/'plan.json').write_text(plan.model_dump_json(indent=2),encoding='utf-8')
-        ACTIVE['id']=id;job.update(error=None,status='queued',cancel=threading.Event())
+        ACTIVE['id']=id;job.update(error=None,status='queued',stage='Starting saved project',progress=0,started=time.time(),cancel=threading.Event())
         persist(job);job['future']=POOL.submit(pipeline,id,True)
     return public(job)
 
