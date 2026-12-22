@@ -235,19 +235,19 @@ def contact_sheets(video, prefix, count=24, cancel=None, timestamps=None):
         for n,img in enumerate(cells):sheet.paste(img,((n%3)*cell_w,(n//3)*(cell_h+26)))
         path=prefix.with_name(prefix.name+f'-{len(sheets):02}.jpg');sheet.save(path,quality=92)
         sheets.append(path)
-    for i in range(count):
-        if cancel and cancel.is_set():
-            cap.release();raise Cancelled()
-        t=min(meta['duration']-1/meta['fps'],timestamps[i] if timestamps is not None else i*meta['duration']/count)
-        cap.set(cv2.CAP_PROP_POS_MSEC,t*1000)
-        ok, frame=cap.read()
-        if not ok: continue
-        im=Image.fromarray(cv2.cvtColor(frame,cv2.COLOR_BGR2RGB));im.thumbnail((cell_w,cell_h))
-        cell=Image.new('RGB',(cell_w,cell_h+26),'#191b1e');cell.paste(im,((cell_w-im.width)//2,0))
-        ImageDraw.Draw(cell).text((8,cell_h+5),f'{t:.3f}s | frame {round(t*meta["fps"])}',fill='white')
-        images.append(cell)
-        if len(images)==12:flush(images);images=[]
-    cap.release()
+    try:
+        for i in range(count):
+            if cancel and cancel.is_set():raise Cancelled()
+            t=min(meta['duration']-1/meta['fps'],timestamps[i] if timestamps is not None else i*meta['duration']/count)
+            cap.set(cv2.CAP_PROP_POS_MSEC,t*1000)
+            ok, frame=cap.read()
+            if not ok: continue
+            im=Image.fromarray(cv2.cvtColor(frame,cv2.COLOR_BGR2RGB));im.thumbnail((cell_w,cell_h))
+            cell=Image.new('RGB',(cell_w,cell_h+26),'#191b1e');cell.paste(im,((cell_w-im.width)//2,0))
+            ImageDraw.Draw(cell).text((8,cell_h+5),f'{t:.3f}s | frame {round(t*meta["fps"])}',fill='white')
+            images.append(cell)
+            if len(images)==12:flush(images);images=[]
+    finally:cap.release()
     if images:flush(images)
     if not sheets:raise ValueError('Could not decode reference frames.')
     return sheets
