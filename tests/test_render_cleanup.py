@@ -22,6 +22,12 @@ def fake_ffmpeg(args, **_):
     Path(args[-1]).write_bytes(b'video')
 
 
+def failing_mux(args, **_):
+    fake_ffmpeg(args)
+    if '1:a:0' in args:
+        raise Cancelled('Cancelled')
+
+
 def fail(error):
     def raiser(*args, **kwargs):
         raise error
@@ -89,5 +95,31 @@ def test_editor_assemble_cleans_up_after_failure(tmp_path, monkeypatch, failing_
 
     with pytest.raises(Cancelled):
         editor.assemble(edit, tmp_path, tmp_path, threading.Event(), lambda *a: None)
+
+    assert leftovers(tmp_path) == []
+
+
+def test_hyperframes_render_cleans_up_after_failed_audio_mux(tmp_path, monkeypatch):
+    monkeypatch.setattr(hf, 'CLI', Path(__file__))
+    monkeypatch.setattr(hf, 'write_project', lambda *a: (tmp_path, {'fps': '24/1', 'frames': 1, 'audio': True}))
+    monkeypatch.setattr(hf, 'run', failing_mux)
+    monkeypatch.setattr(hf, 'run_cli', fake_frames)
+
+    with pytest.raises(Cancelled):
+        hf.render(tmp_path, Brief(mode='faithful'), threading.Event(), lambda *a: None)
+
+    assert leftovers(tmp_path) == []
+
+
+def test_rebuild_render_cleans_up_after_failed_audio_mux(tmp_path, monkeypatch):
+    monkeypatch.setattr(rebuild, 'probe', lambda *a: {**META, 'audio': True})
+    monkeypatch.setattr(rebuild, 'audit_project', lambda *a: {})
+    monkeypatch.setattr(rebuild, 'fingerprint', lambda *a: 'key')
+    monkeypatch.setattr(rebuild, 'frame_info', lambda *a: (1, '24/1'))
+    monkeypatch.setattr(rebuild, 'run', failing_mux)
+    monkeypatch.setattr(rebuild, 'run_cli', fake_frames)
+
+    with pytest.raises(Cancelled):
+        rebuild.render(tmp_path, Brief(mode='hyperframes', keep_audio=True), threading.Event(), lambda *a: None)
 
     assert leftovers(tmp_path) == []
