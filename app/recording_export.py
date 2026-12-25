@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Literal
 from urllib.parse import urlencode
 
+from .files import digest
 from .hyperframes import frame_info
 from .media import probe
 from .models import Strict
@@ -23,11 +24,6 @@ class RecordingOptions(Strict):
     look: Literal['studio', 'paper', 'signal', 'cobalt', 'peach', 'mono'] = 'studio'
     format: Literal['landscape', 'portrait', 'square', 'ultrawide', 'feed'] = 'landscape'
     layout: Literal['split', 'stack', 'spotlight', 'wipe'] = 'split'
-
-
-def digest(path):
-    with Path(path).open('rb') as stream:
-        return hashlib.file_digest(stream, 'sha256').hexdigest()
 
 
 def fingerprint(folder, options):

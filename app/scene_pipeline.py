@@ -11,19 +11,13 @@ import cv2
 import numpy as np
 from PIL import Image, ImageDraw
 
+from .files import digest
 from .process import Cancelled, launch_browser
 from .rebuild_author import SceneProject, SceneRevision, apply_revision, request_scene, write_project
 
 VERSION=7
 MAX_SECONDS=480
 SCENE_SECONDS=6
-
-
-def digest(path):
-    value=hashlib.sha256()
-    with path.open('rb') as stream:
-        for block in iter(lambda:stream.read(1024*1024),b''):value.update(block)
-    return value.hexdigest()
 
 
 def atomic_json(path,value):

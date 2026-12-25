@@ -9,10 +9,10 @@ import zipfile
 from fractions import Fraction
 from PIL import Image
 
+from .files import digest
 from .hyperframes import run_cli, frame_info, VERSION
 from .media import probe
 from .process import run, Cancelled
-from .scene_pipeline import digest
 
 PROJECT_FILES=['index.html','tokens.css','shared.js','timeline.js','measurements.js','glass-vectors.js','grid-vectors.js','grid-renderer.js',
                'scene-intro.js','scene-prompt.js','scene-prompt.css','scene-middle.js','scene-middle.css',

@@ -2,7 +2,6 @@
 
 This preserves flattened source artwork; it does not infer editable objects.
 """
-import hashlib
 import json
 import os
 import re
@@ -14,6 +13,7 @@ import zipfile
 from fractions import Fraction
 from pathlib import Path
 
+from .files import digest
 from .media import probe
 from .process import Cancelled, log_tail, popen, run, own_process_tree
 
@@ -60,7 +60,7 @@ window.__timelines['source-recreation']=gsap.timeline({{paused:true}}).to({{}},{
                    'render':f'hyperframes render --video-frame-format png --quality high --crf 0 --fps {fps} --output output.mp4'},
         'dependencies':{'hyperframes':VERSION}}, indent=2), encoding='utf-8')
     manifest = {'renderer':'hyperframes','version':VERSION,'mode':'faithful','source_backed':True,
-        'source_sha256':hashlib.sha256((folder/'source.mp4').read_bytes()).hexdigest(),
+        'source_sha256':digest(folder/'source.mp4'),
         'frames':count,'fps':fps,'duration':duration,'dimensions':[media['width'],media['height']],
         'audio':bool(brief.keep_audio and media['audio']),
         'description':'Every source frame is retained as flattened artwork. Text, objects and effects are not independently reconstructed.'}
