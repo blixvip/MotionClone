@@ -299,3 +299,28 @@ def test_write_project_removes_a_stale_audio_copy_when_audio_turned_off(tmp_path
     write_project(tmp_path,meta,project(),keep_audio=False)
     assert not (tmp_path/'rebuild/assets/audio.m4a').exists(), 'a stale soundtrack must not survive'
     assert '<audio' not in (tmp_path/'rebuild/index.html').read_text(encoding='utf-8')
+
+
+def test_preview_falls_back_to_edge_when_chrome_is_missing(tmp_path,monkeypatch):
+    from playwright import sync_api
+    tried=[]
+
+    class Page:
+        def __getattr__(self,name):return lambda *a,**kw:None
+
+    class Browser:
+        def new_page(self,**kw):return Page()
+        def close(self):tried.append('closed')
+
+    class Playwright:
+        def __enter__(self):self.chromium=self;return self
+        def __exit__(self,*a):return False
+        def launch(self,**kw):
+            tried.append(kw.get('channel'))
+            if kw.get('channel')=='chrome':raise sync_api.Error('Chromium distribution chrome is not found')
+            return Browser()
+
+    monkeypatch.setattr(sync_api,'sync_playwright',Playwright)
+    (tmp_path/'temporal.json').write_text('{}',encoding='utf-8')
+    assert scenes.preview(tmp_path,[],dict(width=160,height=90,fps=10),threading.Event())==[]
+    assert tried==['chrome','msedge','closed']

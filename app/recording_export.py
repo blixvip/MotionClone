@@ -11,7 +11,7 @@ from urllib.parse import urlencode
 from .hyperframes import frame_info
 from .media import probe
 from .models import Strict
-from .process import popen, run
+from .process import launch_browser, popen, run
 
 ROOT = Path(__file__).resolve().parents[1]
 FORMATS = {'landscape': (1920, 1080), 'portrait': (1080, 1920), 'square': (1080, 1080),
@@ -61,18 +61,6 @@ def cached(folder):
     except (ValueError, OSError):
         pass
     return None
-
-
-def launch_browser(chromium):
-    from playwright.sync_api import Error
-
-    last = None
-    for channel in ('chrome', 'msedge', None):
-        try:
-            return chromium.launch(**({'channel': channel} if channel else {}))
-        except Error as exc:
-            last = exc
-    raise ValueError('No recording browser could start. Install Chrome or Edge, then retry Save MP4.') from last
 
 
 SEEK = """async t => {
