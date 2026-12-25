@@ -24,7 +24,7 @@ plan=Plan(title='Orbit',tracks=[Track(id='headline',kind='text',text='Orbit')])
 job=dict(id=ident,name='Orbit',created=time.time(),status='complete',stage='Ready',progress=100,
     brief=Brief(mode='rebuild').model_dump(),events=[],error=None,cancel=threading.Event())
 server.JOBS[ident]=job;server.persist(job)
-config=uvicorn.Config(server.app,host='127.0.0.1',port=4321,log_level='error')
+config=uvicorn.Config(server.app,host='127.0.0.1',port=4321,log_level='error',lifespan='off')  # JOBS is seeded above; skip load_jobs()
 host=uvicorn.Server(config);thread=threading.Thread(target=host.run,daemon=True);thread.start()
 for _ in range(100):
     if host.started:break
