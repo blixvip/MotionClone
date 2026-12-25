@@ -1,4 +1,5 @@
 from pathlib import Path
+import hashlib
 import importlib.metadata as md
 from packaging.requirements import Requirement
 root=Path(__file__).resolve().parents[1]
@@ -13,4 +14,5 @@ def visit(name):
 for line in (root/'requirements.txt').read_text(encoding='utf-8').splitlines():
     if line and not line.startswith('#'):visit(line.split('==')[0])
 (root/'requirements.lock.txt').write_text('\n'.join(sorted(f'{md.distribution(n).metadata["Name"]}=={md.version(n)}' for n in names))+'\n',encoding='utf-8')
-(root/'.venv/frameforge-ready').touch()
+# start.ps1 reinstalls unless this matches the lockfile's hash.
+(root/'.venv/frameforge-ready').write_text(hashlib.sha256((root/'requirements.lock.txt').read_bytes()).hexdigest(),encoding='utf-8')
