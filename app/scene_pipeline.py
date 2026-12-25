@@ -12,7 +12,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 from .files import digest
-from .process import Cancelled
+from .process import Cancelled, launch_browser
 from .rebuild_author import SceneProject, SceneRevision, apply_revision, request_scene, write_project
 
 VERSION=7
@@ -118,7 +118,7 @@ def preview(folder,ranges,meta,cancel,*,tag='preview',only=None):
     scan=saved_json(folder/'temporal.json')
     try:
         with sync_playwright() as pw:
-            browser=pw.chromium.launch(channel='chrome')
+            browser=launch_browser(pw.chromium)
             try:
                 page=browser.new_page(viewport={'width':meta['width'],'height':meta['height']},device_scale_factor=1)
                 errors=[];page.on('pageerror',lambda error:errors.append(str(error)))

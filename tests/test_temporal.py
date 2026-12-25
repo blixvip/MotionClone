@@ -76,3 +76,24 @@ def test_contact_sheet_keeps_frames_when_final_read_fails(tmp_path, monkeypatch)
     assert len(sheets) == 1
     with Image.open(sheets[0]) as sheet:
         assert sheet.size == (3 * 384, 2 * (256 + 26))
+
+
+def test_contact_sheets_release_the_video_when_a_sheet_cannot_be_saved(tmp_path, monkeypatch):
+    from app import media
+    path = tmp_path / 'flash.avi'
+    make_flash_video(path)
+    released = []
+    real = cv2.VideoCapture
+
+    class Capture:
+        def __init__(self, name): self.cap = real(name)
+        def __getattr__(self, name): return getattr(self.cap, name)
+        def release(self): released.append(True); self.cap.release()
+
+    def full_disk(*args, **kwargs): raise OSError('No space left on device')
+
+    monkeypatch.setattr(media.cv2, 'VideoCapture', Capture)
+    monkeypatch.setattr(media.Image.Image, 'save', full_disk)
+    with pytest.raises(OSError, match='No space left'):
+        media.contact_sheets(path, tmp_path / 'sheet', count=12)
+    assert released == [True]

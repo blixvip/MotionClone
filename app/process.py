@@ -88,3 +88,16 @@ def run_logged(args, input_path, prefix, *, timeout=900, cancel=None, env=None):
                 proc.terminate()
                 try:proc.wait(timeout=5)
                 except subprocess.TimeoutExpired:proc.kill();proc.wait()
+
+
+def launch_browser(chromium):
+    """Installed Chrome, then Edge, then the Chromium that comes with Playwright."""
+    from playwright.sync_api import Error
+
+    last = None
+    for channel in ('chrome', 'msedge', None):
+        try:
+            return chromium.launch(**({'channel': channel} if channel else {}))
+        except Error as exc:
+            last = exc
+    raise ValueError('No browser could start. Install Chrome or Edge, then try again.') from last
