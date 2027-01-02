@@ -105,7 +105,7 @@ $('render-faithful').addEventListener('click',retry);$('retry').addEventListener
 $('rerender').addEventListener('click',async()=>{try{error('');const plan=JSON.parse($('plan-editor').value);current=await api(`/api/jobs/${current.id}/render`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(plan)});editing=false;show(current)}catch(e){error(e.message)}});
 $('refresh-auth').addEventListener('click',status);
 $('new-project').addEventListener('click',()=>{if(submitting)return;if(current&&['running','queued'].includes(current.status)){error('Wait for the current video or cancel it before starting another.');return}current=null;editing=false;lastPlan='';localStorage.removeItem('frameforge-project');$('create-form').reset();$('import-fields').disabled=false;fileChanged();view='result';switchView('result');$('video-meta').textContent='Preview';setControl('create','Rebuild video','layers');$('create-form').setAttribute('aria-busy','false');$('logo-label').textContent='＋ Add your logo';for(const id of ['progress-panel','finished','job-error','edit-panel','sheets-panel','players','render-pending'])$(id).hidden=true;for(const v of ['source-video','result-video']){$(v).pause();$(v).removeAttribute('src');$(v).load()}$('empty-stage').hidden=false;$('project-name').textContent='Untitled project';$('create').disabled=false;error('');window.scrollTo({top:0,behavior:'smooth'})});
-async function poll(){if(polling)return;if(!current){if(!$('connection-notice').hidden)await status();return;}polling=true;try{const old=current.status,id=current.id;const job=await api(`/api/jobs/${id}`);if(current?.id!==id)return;show(job);$('connection-notice').hidden=true;if(old!==job.status)await refreshLibrary()}catch{$('connection-notice').hidden=false;await status();}finally{polling=false}}
+async function poll(){if(polling||document.hidden)return;if(!current){if(!$('connection-notice').hidden)await status();return;}polling=true;try{const old=current.status,id=current.id;const job=await api(`/api/jobs/${id}`);if(current?.id!==id)return;show(job);$('connection-notice').hidden=true;if(old!==job.status)await refreshLibrary()}catch{$('connection-notice').hidden=false;await status();}finally{polling=false}}
 window.addEventListener('DOMContentLoaded',async()=>{
   try{
     await status();
@@ -115,5 +115,7 @@ window.addEventListener('DOMContentLoaded',async()=>{
     const job=jobs.find(job=>job.id===requested)||jobs.find(job=>['running','queued'].includes(job.status))||jobs.find(job=>job.id===saved&&['error','interrupted','cancelled'].includes(job.status));
     if(job)await openProject(job.id);
   }catch(e){error('Could not load the project. Refresh the page to reconnect.');}
-  setInterval(poll,1800);setInterval(status,30000);
+  setInterval(poll,1800);setInterval(()=>{if(!document.hidden)status();},30000);
+  // Background tabs stay quiet; coming back catches the page up at once.
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)return;status();poll();refreshLibrary();});
 });
