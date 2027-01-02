@@ -246,7 +246,7 @@ $('duplicate').addEventListener('click',async()=>{
   catch(e){error(e.message);}finally{$('duplicate').disabled=false;}
 });
 // Keep saved videos current while the library is visible.
-setInterval(()=>{if(!$('library-view').hidden||document.body.classList.contains('is-new'))refreshLibrary();},6000);
+setInterval(()=>{if(document.hidden)return;if(!$('library-view').hidden||document.body.classList.contains('is-new'))refreshLibrary();},6000);
 
 // One state pass for the shared import, progress, result, and navigation surfaces.
 function renderScreen(){

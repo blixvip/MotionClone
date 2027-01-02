@@ -12,6 +12,7 @@ import uuid
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from urllib.parse import parse_qs, urlparse
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
@@ -286,6 +287,26 @@ def hyperframes_export(id:str):
     return FileResponse(dest,filename='motionclone-hyperframes.zip',background=BackgroundTask(os.unlink,dest))
 
 
+def default_name(url, upload):
+    """Name a new project after the upload's filename, or after the link's host and identifying part."""
+    if upload:
+        name=Path(upload).stem
+    else:
+        parsed=urlparse(url);host=(parsed.hostname or '').lower().removeprefix('www.')
+        parts=[part for part in parsed.path.split('/') if part]
+        if host in ('x.com','twitter.com') and parts:
+            name=f'{host}/{parts[0] if parts[0].startswith("@") else "@"+parts[0]}'
+        elif host=='youtu.be' and parts:
+            name=f'{host} · {parts[0]}'
+        elif host=='youtube.com' or host.endswith('.youtube.com'):
+            video=(parse_qs(parsed.query).get('v') or [''])[0]
+            if not video and len(parts)>1 and parts[0] in ('shorts','embed','live'):video=parts[1]
+            name=f'{host} · {video}' if video else host
+        else:
+            name=f'{host} · {parts[-1]}' if parts else host
+    return name[:160].strip() or 'Video reference'
+
+
 async def save_upload(upload, dest, limit):
     total=0
     with dest.open('wb') as f:
@@ -323,7 +344,7 @@ async def create_job(video:UploadFile|None=File(None),logo:UploadFile|None=File(
                     im.thumbnail((2048,2048));im.convert('RGBA').save(folder/'logo.png')
             except (UnidentifiedImageError,ValueError,OSError):raise HTTPException(400,'Use a PNG, JPEG or WebP logo up to 25 megapixels.')
             (folder/'logo-upload.bin').unlink(missing_ok=True)
-        job={'id':id,'created':time.time(),'name':brand.strip() or (video.filename if video else 'Video reference'),
+        job={'id':id,'created':time.time(),'name':brand.strip() or default_name(url.strip(),video.filename if video else ''),
              'status':'queued','stage':'Waiting to start','progress':0,'brief':brief.model_dump(),
              'url':url.strip() if not video else '', 'reference_only':import_only, 'events':[],'error':None,'cancel':threading.Event()}
         with LOCK:JOBS[id]=job
@@ -459,6 +480,11 @@ def cancel_job(id:str):
     return {'ok':True}
 
 
+def queue(job, stage):
+    """Put a job back in the queue with a clean progress display and a fresh elapsed timer."""
+    job.update(error=None,status='queued',stage=stage,progress=0,started=time.time(),cancel=threading.Event())
+
+
 @app.post('/api/jobs/{id}/retry')
 def retry(id:str, brief:Brief):
     with LOCK:
@@ -467,7 +493,7 @@ def retry(id:str, brief:Brief):
         job.pop('reference_only',None)
         resume_render=(job['status'] in ('error','cancelled','interrupted') and job.get('checkpoint')=='render'
                        and Brief.model_validate(job['brief'])==brief and (DATA/id/'plan.json').exists())
-        job.update(brief=brief.model_dump(),error=None,status='queued',stage='Starting saved project',progress=0,started=time.time(),cancel=threading.Event())
+        job['brief']=brief.model_dump();queue(job,'Starting saved project')
         persist(job);job['future']=POOL.submit(pipeline,id,resume_render)
     return public(job)
 
@@ -480,7 +506,7 @@ def rerender(id:str, plan:Plan):
         if job['brief']['mode'] in ('faithful','hyperframes'):raise HTTPException(409,'Edit the HyperFrames project download, then render it in HyperFrames.')
         if not (folder/'media.json').exists():raise HTTPException(409,'Import the reference first.')
         (folder/'plan.json').write_text(plan.model_dump_json(indent=2),encoding='utf-8')
-        ACTIVE['id']=id;job.update(error=None,status='queued',cancel=threading.Event())
+        ACTIVE['id']=id;queue(job,'Starting saved project')
         persist(job);job['future']=POOL.submit(pipeline,id,True)
     return public(job)
 
