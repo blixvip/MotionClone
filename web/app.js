@@ -115,5 +115,6 @@ window.addEventListener('DOMContentLoaded',async()=>{
     const job=jobs.find(job=>job.id===requested)||jobs.find(job=>['running','queued'].includes(job.status))||jobs.find(job=>job.id===saved&&['error','interrupted','cancelled'].includes(job.status));
     if(job)await openProject(job.id);
   }catch(e){error('Could not load the project. Refresh the page to reconnect.');}
-  setInterval(poll,1800);setInterval(status,30000);
+  setInterval(()=>{if(!document.hidden)poll();},1800);setInterval(()=>{if(!document.hidden)status();},30000);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)return;status();poll();refreshLibrary();});
 });
