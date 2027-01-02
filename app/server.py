@@ -11,6 +11,7 @@ import time
 import uuid
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import asynccontextmanager
 from pathlib import Path
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, HTMLResponse
@@ -26,7 +27,7 @@ from .connection import Connection
 
 ROOT=Path(__file__).resolve().parents[1]
 HOSTED=os.environ.get('FRAMEFORGE_HOSTED')=='1'
-DATA=Path(os.environ.get('FRAMEFORGE_DATA',str(ROOT/'data'))).resolve(); DATA.mkdir(parents=True,exist_ok=True)
+DATA=Path(os.environ.get('FRAMEFORGE_DATA',str(ROOT/'data'))).resolve()
 TOKEN=os.environ.get('FRAMEFORGE_TOKEN') or secrets.token_urlsafe(32)
 if HOSTED and (not os.environ.get('CODEX_HOME') or DATA==ROOT/'data'):
     raise RuntimeError('Hosted workers require isolated project and account directories.')
@@ -37,7 +38,16 @@ JOBS={}
 ACTIVE={'id':None}
 AUTH={'ok':False,'checked':0.0}
 LOG=logging.getLogger(__name__)
-app=FastAPI(title='MotionClone Local',docs_url=None,redoc_url=None)
+
+
+@asynccontextmanager
+async def lifespan(_):
+    # Runs when the server starts, not on import, so tests and scripts can import this module without touching DATA.
+    DATA.mkdir(parents=True,exist_ok=True);load_jobs()
+    yield
+
+
+app=FastAPI(title='MotionClone Local',docs_url=None,redoc_url=None,lifespan=lifespan)
 CONNECTION=Connection()
 if HOSTED:
     if (Path(os.environ['CODEX_HOME'])/'auth.json').is_file():
@@ -83,9 +93,6 @@ def load_jobs():
             if job['status'] in ('running','queued'):job.update(status='interrupted',stage='App restarted. Retry to continue.')
             JOBS[job['id']]=job
         except (OSError,ValueError,KeyError,TypeError) as exc:LOG.warning('Skipped unreadable saved project %s: %s',path,exc)
-
-
-load_jobs()
 
 
 def public(job, detailed=True):
